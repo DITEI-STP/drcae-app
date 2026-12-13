@@ -48,6 +48,7 @@ export interface DraftPayload {
   date: string;
   time: string;
   technicians: Tecnico[];
+  collectedBy?: Tecnico | null;
   infracoes: InfracaoSelecionada[];
   recomendacoes: RecomendacaoEmitida[];
   recomendacoesHistoricas: RecomendacaoHistorica[];

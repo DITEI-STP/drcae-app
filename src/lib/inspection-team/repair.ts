@@ -1,4 +1,5 @@
 import { pushSync } from '../api';
+import { reportInspectionTeamReviews } from './review';
 
 export async function repairInspectionTeams(ids: unknown): Promise<void> {
   if (!Array.isArray(ids) || ids.length === 0) return;
@@ -8,7 +9,9 @@ export async function repairInspectionTeams(ids: unknown): Promise<void> {
     const batch = uniqueIds.slice(start, start + 100);
     const response = await pushSync({ inspectionTeams: batch });
     const accepted = new Set(response.acceptedInspectionTeams ?? []);
-    if (response.errors?.length || batch.some((id) => !accepted.has(id))) {
+    const review = new Set<string>(response.inspectionTeamsForReview ?? []);
+    await reportInspectionTeamReviews(response.inspectionTeamsForReview);
+    if (response.errors?.length || batch.some((id) => !accepted.has(id) && !review.has(id))) {
       throw new Error('Não foi possível re-sincronizar a equipa de todas as fiscalizações deste dispositivo.');
     }
   }

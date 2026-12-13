@@ -1,6 +1,7 @@
 import { pullInspectionChildren } from './operator-sync/pullInspectionChildren';
 import { syncPush } from './syncPush';
 import { repairInspectionTeams } from './inspection-team/repair';
+import { reportInspectionTeamReviews } from './inspection-team/review';
 export { syncPush } from './syncPush';
 import { db } from '../db/db';
 import * as api from './api';
@@ -144,6 +145,7 @@ export async function syncPull(profile?: string): Promise<number> {
   }
 
   await repairInspectionTeams(response.inspection_team_repairs);
+  await reportInspectionTeamReviews(response.inspection_team_reviews);
 
   // Gravar novo timestamp de sync no metadata apenas depois dos tombstones.
   // Se a limpeza falhar, o cursor não avança e a eliminação volta no pull

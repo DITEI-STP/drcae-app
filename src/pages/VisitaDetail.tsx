@@ -1,3 +1,7 @@
+import { tecnicoNames } from '../lib/inspectionModel';
+import ParticipantesDaVisita from './visita-detalhe/ParticipantesDaVisita';
+import EquipaDaRectificacao from './visita-detalhe/EquipaDaRectificacao';
+import { useRectificacaoVisita } from './visita-detalhe/useRectificacaoVisita';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -9,15 +13,12 @@ import {
   History, XCircle, Clock
 } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { toast, customAlert } from '../lib/notifications';
-import { triggerFullSyncIfReachable } from '../lib/sync';
 import { MapContainer, TileLayer, Marker } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { RecomendacaoHistorica, ProdutoPreco } from '../db/db';
 import { computeRecidivism, recidivismLabel } from '../lib/recidivism';
 import { clearReturnAnchor, getReturnAnchor } from '../lib/returnAnchor';
-import { tecnicoNames } from '../lib/inspectionModel';
 import { semRascunhos } from '../lib/visitaDraft';
 import ApreensoesSection from './visita-detalhe/ApreensoesSection';
 import VideoThumb from '../components/VideoThumb';
@@ -31,25 +32,6 @@ L.Icon.Default.mergeOptions({
   iconUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon.png',
   shadowUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png',
 });
-
-function getMemberAvatar(name: string): { initials: string; gradient: string } {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const initials = parts.slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
-  const gradients = [
-    'from-blue-500 to-indigo-600',
-    'from-purple-500 to-pink-500',
-    'from-teal-500 to-emerald-600',
-    'from-orange-500 to-amber-600',
-    'from-violet-500 to-purple-600',
-    'from-rose-500 to-pink-600',
-    'from-cyan-500 to-blue-600',
-  ];
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return { initials, gradient: gradients[Math.abs(hash) % gradients.length] };
-}
 
 function formatMoney(value?: number | string | null) {
   if (value === null || value === undefined || value === '') return '—';
@@ -329,11 +311,12 @@ export default function VisitaDetail() {
     return computeRecidivism(firmaInfracoes, sortKeyByVisitaId);
   }, [visita?.firmaId]);
 
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editNotes, setEditNotes] = useState('');
-  const [editStatus, setEditStatus] = useState('');
-  const [editAtividade, setEditAtividade] = useState('');
-  const [editTechnicians, setEditTechnicians] = useState('');
+  const {
+    showEditModal, setShowEditModal,
+    editNotes, setEditNotes, editStatus, setEditStatus,
+    editAtividade, setEditAtividade, editTechnicians, setEditTechnicians,
+    canEdit, getRemainingEditMinutes, handleOpenEdit, handleSaveEdit,
+  } = useRectificacaoVisita(visita);
   const [localAttachmentUrls, setLocalAttachmentUrls] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -366,66 +349,6 @@ export default function VisitaDetail() {
       for (const url of objectUrls) URL.revokeObjectURL(url);
     };
   }, [id, anexos?.length]);
-
-  const canEdit = () => {
-    if (!visita) return false;
-    if (!visita.synced) return true;
-    if (visita.createdAt) {
-      return (Date.now() - visita.createdAt) < 60 * 60 * 1000;
-    }
-    return false;
-  };
-
-  const getRemainingEditMinutes = () => {
-    if (!visita) return 0;
-    if (!visita.synced) return 60;
-    if (!visita.createdAt) return 0;
-    return Math.max(0, Math.ceil(((60 * 60 * 1000) - (Date.now() - visita.createdAt)) / 60000));
-  };
-
-  const handleOpenEdit = () => {
-    if (!visita) return;
-    if (!canEdit()) {
-      customAlert.warning('Operação Bloqueada', 'Esta fiscalização foi submetida para o servidor e encontra-se registada há mais de 1 hora. Por razões de auditoria legal e conformidade legal, a retificação de dados está permanentemente bloqueada.');
-      return;
-    }
-    setEditNotes(visita.notes || '');
-    setEditStatus(visita.status);
-    setEditAtividade(visita.atividadeEconomica || '');
-    setEditTechnicians(tecnicoNames(visita.technicians).join(', '));
-    setShowEditModal(true);
-  };
-
-  const handleSaveEdit = async () => {
-    if (!visita) return;
-    try {
-      const updatedTechs = editTechnicians.split(',').map(t => t.trim()).filter(Boolean);
-      const updatedVisita = {
-        ...visita,
-        notes: editNotes,
-        status: editStatus as any,
-        atividadeEconomica: editAtividade,
-        technicians: updatedTechs,
-        synced: false,
-      };
-      await db.visitas.put(updatedVisita);
-      await db.syncQueue.add({
-        entity: 'visita',
-        action: 'update',
-        entityId: visita.id!,
-        payload: updatedVisita,
-        timestamp: Date.now()
-      });
-      setShowEditModal(false);
-      toast.success('Alterações guardadas com sucesso! O registo foi assinalado para ressincronização.');
-      triggerFullSyncIfReachable().catch((err) => {
-        console.warn('[drcae] Sync imediato após retificação falhou; registo ficará pendente.', err);
-      });
-    } catch (e) {
-      console.error(e);
-      toast.error('Erro ao atualizar a fiscalização.');
-    }
-  };
 
   if (!visita) return <div className="p-4 text-center mt-10 dark:text-slate-400">Carregando visita...</div>;
 
@@ -575,24 +498,11 @@ export default function VisitaDetail() {
               </div>
             )}
 
-            <div className="flex items-start gap-3">
-              <User className="w-4 h-4 text-slate-400 mt-1 shrink-0" />
-              <div className="flex flex-wrap gap-3">
-                {tecnicoNames(visita.technicians).map((t, i) => {
-                  const { initials, gradient } = getMemberAvatar(t);
-                  return (
-                    <div key={`${t}-${i}`} className="flex flex-col items-center gap-1">
-                      <div className={cn('w-10 h-10 rounded-full flex items-center justify-center text-white text-xs font-black shadow-sm bg-gradient-to-br', gradient)}>
-                        {initials}
-                      </div>
-                      <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 text-center leading-tight max-w-[56px] truncate">{t.split(' ')[0]}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+
           </div>
         </div>
+
+        <ParticipantesDaVisita visita={visita} />
 
         {/* Infrações */}
         <div>
@@ -828,17 +738,7 @@ export default function VisitaDetail() {
                 </div>
               </div>
 
-              {/* Técnicos */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest block font-mono">Agentes / Oficiais (separados por vírgula)</label>
-                <input
-                  type="text"
-                  value={editTechnicians}
-                  onChange={e => setEditTechnicians(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 placeholder-slate-400"
-                  placeholder="Ex: Agente Carvalho, Inspetor Lima"
-                />
-              </div>
+              <EquipaDaRectificacao members={editTechnicians} onChange={setEditTechnicians} />
 
               {/* Notas */}
               <div className="space-y-1">

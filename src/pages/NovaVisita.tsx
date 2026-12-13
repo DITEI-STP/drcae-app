@@ -1,10 +1,10 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useGeoLocation } from '../lib/geo';
 import { AlertTriangle, ArrowLeft, Trash2, Users } from 'lucide-react';
 import type { MapProvider } from '../components/map/MapLayerSwitcher';
 
-import { db, generateId, Visita, Infracao, Anexo, RecomendacaoHistorica, AtividadeEconomica, type ComplaintVerification, type Custody, type Representante, type Tecnico } from '../db/db';
+import { db, generateId, Visita, Infracao, Anexo, RecomendacaoHistorica, AtividadeEconomica, type ComplaintVerification, type Custody, type Representante } from '../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { format } from 'date-fns';
 import { confirmDialog, toast } from '../lib/notifications';
@@ -26,7 +26,7 @@ import {
 import { isDatabaseLockedError, isDatabaseUnlocked } from '../lib/unlock';
 import { addAppLog } from '../lib/appLogs';
 import UnlockDialog from '../components/UnlockDialog';
-import { ensureLoggedOfficer, loggedOfficerFromStorage } from '../lib/inspectionTeam';
+import { useCollectionTeam } from './nova-visita/useCollectionTeam';
 import {
   NovaVisitaProvider,
   type ItemApreensaoForm,
@@ -43,7 +43,6 @@ import {
   isRepresentanteComplete,
   normalizeRepresentante,
   hasCatalogTecnico,
-  normalizeTecnicos,
   tecnicoNames,
 } from '../lib/inspectionModel';
 import { rememberRepresentante } from '../lib/representantesCache';
@@ -181,26 +180,7 @@ export default function NovaVisita() {
   const [isSavingAtividade, setIsSavingAtividade] = useState(false);
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [time, setTime] = useState(format(new Date(), 'HH:mm'));
-  const loggedOfficer = useMemo(() => loggedOfficerFromStorage(), []);
-  const [technicians, setTechniciansState] = useState<Tecnico[]>(() => {
-    const saved = localStorage.getItem('drcae_equipe');
-    if (saved) {
-      try {
-        // Tolera a equipa gravada como array de nomes (antes da SPEC-07).
-        return ensureLoggedOfficer(normalizeTecnicos(JSON.parse(saved)), loggedOfficer);
-      } catch {
-        return ensureLoggedOfficer([], loggedOfficer);
-      }
-    }
-    return ensureLoggedOfficer([], loggedOfficer);
-  });
-  const setTechnicians: React.Dispatch<React.SetStateAction<Tecnico[]>> = useCallback(
-    (update) => setTechniciansState((current) => ensureLoggedOfficer(
-      typeof update === 'function' ? update(current) : update,
-      loggedOfficer,
-    )),
-    [loggedOfficer],
-  );
+  const { collectedBy, technicians, setTechnicians, restoreCollectionTeam } = useCollectionTeam();
   const { location, refresh: refreshGeo } = useGeoLocation();
   const [mapProvider, setMapProvider] = useState<MapProvider>('osm');
 
@@ -608,6 +588,7 @@ export default function NovaVisita() {
       date,
       time,
       technicians,
+      collectedBy,
       status: 'Regularizado',
       atividadeEconomica,
       geolocation: location,
@@ -701,7 +682,7 @@ export default function NovaVisita() {
   // repor.
   const draftPayload: DraftPayload = {
     modalidade, visitaId, stepKey, firmaId, representante, atividadeEconomica,
-    date, time, technicians, infracoes, recomendacoes, recomendacoesHistoricas,
+    date, time, technicians, collectedBy, infracoes, recomendacoes, recomendacoesHistoricas,
     notes, apreensaoActiva, apreensaoSemInfracao, apreensaoJustificacao,
     apreensaoItens, trustee, produtosPrices, coberturaReconhecida,
     complaintUid, complaintVerification,
@@ -723,7 +704,7 @@ export default function NovaVisita() {
       if (draft.atividadeEconomica) setAtividadeEconomica(draft.atividadeEconomica);
       if (draft.date) setDate(draft.date);
       if (draft.time) setTime(draft.time);
-      if (Array.isArray(draft.technicians)) setTechnicians(normalizeTecnicos(draft.technicians));
+      restoreCollectionTeam(draft);
       if (Array.isArray(draft.infracoes)) setInfracoes(draft.infracoes);
       if (Array.isArray(draft.recomendacoes)) {
         setRecomendacoes(normalizarRecomendacoes(draft.recomendacoes));
@@ -919,6 +900,7 @@ export default function NovaVisita() {
       date: currentRegistrationDate,
       time: currentRegistrationTime,
       technicians,
+      collectedBy,
       status,
       atividadeEconomica,
       geolocation: location,
@@ -1213,7 +1195,7 @@ export default function NovaVisita() {
     showAddAtividade, setShowAddAtividade, newAtivRamo, setNewAtivRamo,
     newAtivAtividade, setNewAtivAtividade, newAtivLocal, setNewAtivLocal,
     isSavingAtividade, handleSaveNewAtividade,
-    date, setDate, time, setTime, technicians, setTechnicians,
+    date, setDate, time, setTime, technicians, setTechnicians, collectedBy,
     predefinedInfracoes, infracoes, setInfracoes, toggleInfracao, removeInfracao,
     searchInfracao, setSearchInfracao, infracaoCountByType,
     selectedInfraction, setSelectedInfraction, handleOpenHistoricInspection,
@@ -1238,7 +1220,7 @@ export default function NovaVisita() {
   }), [
     firmas, filteredFirmas, firmaId, search, representante, atividadeEconomica,
     showAddAtividade, newAtivRamo, newAtivAtividade, newAtivLocal, isSavingAtividade,
-    date, time, technicians, predefinedInfracoes, infracoes, searchInfracao,
+    date, time, technicians, collectedBy, predefinedInfracoes, infracoes, searchInfracao,
     infracaoCountByType, selectedInfraction, recomendacoes, customRecommendation,
     recomendacoesHistoricas, groupedHistoricoRecomendacoes, historicoVisitas,
     anexos, showCamera, cameraMode, selectedPreview, notes,

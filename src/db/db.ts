@@ -75,6 +75,7 @@ export interface Representante {
   /** `code` do asset sob `parent.code = 'tdocument'` (bi, nif, passport, …). */
   docType: string;
   docNumber: string;
+  docTypeName?: string;
   role?: string;
 }
 
@@ -273,6 +274,11 @@ export interface Visita {
   time: string;
   /** Array de nomes em registos anteriores à SPEC-07 — ver `normalizeTecnicos`. */
   technicians: Tecnico[] | string[];
+  collectedBy?: Tecnico | null;
+  collectionAuthorReview?: boolean;
+  createdBy?: string;
+  syncBy?: string | null;
+  syncAt?: string | null;
   status: string; // 'Infrações', 'Inconformes', 'Recomendações', 'Regularizado'
   notes?: string;
   atividadeEconomica?: string;

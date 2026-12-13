@@ -34,6 +34,7 @@ export function normalizeRepresentante(
     name: value.name ?? '',
     docType: value.docType ?? '',
     docNumber: value.docNumber ?? '',
+    docTypeName: value.docTypeName,
     role: value.role,
   };
 }

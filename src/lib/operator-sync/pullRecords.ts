@@ -1,5 +1,5 @@
 import { db, type Firma, type Visita } from '../../db/db';
-import { preservePending } from './pulled-records.util';
+import { preservePending, preserveCollectedParticipants } from './pulled-records.util';
 
 export async function pullFirmAndVisitRecords(response: {firmas?: Firma[]; visitas?: Visita[]}): Promise<number> {
   let count = 0;
@@ -23,6 +23,7 @@ export async function pullFirmAndVisitRecords(response: {firmas?: Firma[]; visit
           ...(existing ?? {}),
           // 2. Override: dados do servidor têm precedência sobre locais
           ...v,
+          ...preserveCollectedParticipants(v, existing),
           // 3. Preservar campos locais quando o servidor os devolve vazios/ausentes
           recomendacoes: (v.recomendacoes && v.recomendacoes.length > 0)
             ? v.recomendacoes

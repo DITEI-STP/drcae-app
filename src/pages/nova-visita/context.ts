@@ -153,6 +153,7 @@ export interface NovaVisitaFormContext {
   setDate: (value: string) => void;
   time: string;
   setTime: (value: string) => void;
+  collectedBy: Tecnico | null;
   technicians: Tecnico[];
   setTechnicians: React.Dispatch<React.SetStateAction<Tecnico[]>>;
 

@@ -2,7 +2,6 @@ import React from 'react';
 import { useNovaVisitaForm } from '../context';
 import { MapPin, Users } from 'lucide-react';
 import { hasCatalogTecnico } from '../../../lib/inspectionModel';
-import { loggedOfficerFromStorage } from '../../../lib/inspectionTeam';
 
 /**
  * Data, hora e agentes de serviço. Os agentes vêm do catálogo cadastrado no
@@ -11,13 +10,13 @@ import { loggedOfficerFromStorage } from '../../../lib/inspectionTeam';
  * O estado vive no componente-pai e chega por contexto — ver `../context.ts`.
  */
 export default function StepEquipa() {
-  const loggedOfficer = loggedOfficerFromStorage();
   const {
     anexos,
     location,
     saveDraft,
     setTechnicians,
     technicians,
+    collectedBy,
     navigate,
   } = useNovaVisitaForm();
 
@@ -47,7 +46,7 @@ export default function StepEquipa() {
 
         <div className="space-y-2.5">
            {technicians.map((tech, idx) => (
-              <div key={tech} className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
+              <div key={tech.uid || idx} className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
                  <div className="flex items-center gap-2.5">
                     <div className="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-400 flex items-center justify-center text-[10px] font-bold">
                        {idx + 1}
@@ -59,9 +58,9 @@ export default function StepEquipa() {
                        )}
                     </div>
                  </div>
-                 {tech.uid === loggedOfficer?.uid ? (
+                 {tech.uid === collectedBy?.uid ? (
                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                     Agente autenticado · obrigatório
+                     Responsável pelo registo · obrigatório
                    </span>
                  ) : (
                    <button
